@@ -1,12 +1,8 @@
 // ==UserScript==
 // @name         Anku-X Bookmarks and Media Downloader
 // @namespace    local.codex.x-bookmarks-media
-// @version      3.13.2
+// @version      3.14.0
 // @description  Download images from X history/bookmarks and profile media pages.
-// @homepageURL  https://github.com/anku0910/Tampermonkey-script
-// @supportURL   https://github.com/anku0910/Tampermonkey-script/issues
-// @downloadURL  https://raw.githubusercontent.com/anku0910/Tampermonkey-script/main/X-Bookmarks-Media-Downloader.user.js
-// @updateURL    https://raw.githubusercontent.com/anku0910/Tampermonkey-script/main/X-Bookmarks-Media-Downloader.user.js
 // @match        https://x.com/*
 // @match        https://twitter.com/*
 // @grant        GM_download
@@ -184,8 +180,6 @@
   function postInfoForImage(img) {
     let card = img?.closest('article');
     let statusLink = img?.closest('a[href*="/status/"]');
-    // X's media tab often uses a photo grid without an article element. Search
-    // nearby ancestors for the post link and timestamp instead of assuming one.
     let node = img;
     for (let depth = 0; node && depth < 8; depth++, node = node.parentElement) {
       if (!card && node.matches?.('article')) card = node;
@@ -296,6 +290,58 @@
     });
   }
 
+  // ---- IDM 匯出（.ef2）-------------------------------------------------
+  // 設為 true 會在每筆區塊加上 "filename:" 欄位以保留「作者-日期-序號」命名。
+  // 預設關閉：先以小量資料確認你的 IDM 版本接受該欄位後再開啟。
+  const IDM_INCLUDE_FILENAME = true;
+
+  function buildEf2(entries) {
+    const referer = 'https://x.com/';
+    const userAgent = navigator.userAgent || '';
+    return entries.map(({ url, filename }) => {
+      const lines = ['<', url, `referer: ${referer}`, `User-Agent: ${userAgent}`];
+      if (IDM_INCLUDE_FILENAME) lines.push(`filename: ${filename}`);
+      lines.push('>');
+      return lines.join('\r\n');
+    }).join('\r\n') + '\r\n';
+  }
+
+  async function resolveIdmEntries(items, onProgress = null) {
+    const entries = [];
+    const errors = [];
+    const seenUrls = new Set();
+    const videoLookups = new Map();
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      onProgress?.(i + 1, items.length);
+      try {
+        let url = item.url;
+        if (item.kind === 'video' && !url) {
+          if (!videoLookups.has(item.postId)) {
+            videoLookups.set(item.postId, videoUrlFromPost(item.postId).then((data) => data.url));
+            await sleep(150);
+          }
+          url = await videoLookups.get(item.postId);
+        }
+        if (!url || seenUrls.has(url)) continue;
+        seenUrls.add(url);
+        entries.push({ url, filename: safePath(item.name).split('/').pop() });
+      } catch (error) {
+        errors.push(`${item.name}: ${error.message}`);
+      }
+    }
+    return { entries, errors };
+  }
+
+  async function exportToIdm(items, isHistory, onProgress = null) {
+    const { entries, errors } = await resolveIdmEntries(items, onProgress);
+    if (!entries.length) throw new Error(`沒有可匯出的媒體網址。\n${errors.slice(0, 6).join('\n')}`.trim());
+    const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+    const fileName = `X_${isHistory ? 'Bookmarks' : 'Media'}_${stamp}.ef2`;
+    await saveBlob(new Blob([buildEf2(entries)], { type: 'application/octet-stream' }), fileName);
+    return { count: entries.length, fileName, errors };
+  }
+
   function lzwEncode(indices) {
     const clear = 256, end = 257;
     let next = 258, size = 9;
@@ -318,8 +364,6 @@
       emit(prefix);
       if (next < 4096) {
         dict.set(key, next++);
-        // GIF's encoder adds the threshold code using the current width;
-        // switch only once the next free code is beyond that width's range.
         if (next > (1 << size) && size < 12) size++;
       } else {
         emit(clear); dict = new Map(); next = 258; size = 9;
@@ -612,73 +656,46 @@
   function registerDownloadLocationCommand() {
     if (typeof GM_registerMenuCommand !== 'function') return;
     GM_registerMenuCommand('設定下載位置', () => {
-      showDownloadLocationDialog();
-    });
-  }
-
-  function showDownloadLocationDialog() {
-    document.getElementById('xbmd-location-dialog')?.remove();
-    const overlay = document.createElement('div');
-    overlay.id = 'xbmd-location-dialog';
-    Object.assign(overlay.style, { position: 'fixed', inset: '0', zIndex: '2147483647', display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,.55)' });
-    const panel = document.createElement('section');
-    Object.assign(panel.style, { padding: '20px', background: '#16181c', color: '#fff', border: '1px solid #536471', font: '14px sans-serif' });
-    const message = document.createElement('p');
-    message.textContent = '請按下按鈕選擇下載根資料夾。';
-    const choose = document.createElement('button');
-    choose.type = 'button';
-    choose.textContent = '選擇下載位置';
-    choose.onclick = () => {
       let selection;
       try { selection = pickDownloadRootFromGesture(); }
-      catch (error) { overlay.remove(); showDownloadError(new Error(`設定下載位置失敗：${error.message}`)); return; }
-      selection.then((handle) => { overlay.remove(); alert(`下載根資料夾已設定：${handle.name}`); })
-        .catch((error) => { overlay.remove(); if (error?.name !== 'AbortError') showDownloadError(new Error(`設定下載位置失敗：${error.message}`)); });
-    };
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.textContent = '取消';
-    cancel.style.marginLeft = '8px';
-    cancel.onclick = () => overlay.remove();
-    panel.append(message, choose, cancel);
-    overlay.append(panel);
-    document.body.append(overlay);
+      catch (error) { showDownloadError(new Error(`設定下載位置失敗：${error.message}`)); return; }
+      selection.then((handle) => alert(`下載根資料夾已設定：${handle.name}`))
+        .catch((error) => { if (error?.name !== 'AbortError') showDownloadError(new Error(`設定下載位置失敗：${error.message}`)); });
+    });
   }
 
   function mountProfilePhotosLink() {
     const username = location.pathname.split('/').filter(Boolean)[0];
     if (!username) return;
     const href = `/${username}/media?filter=photo`;
+    const existing = document.querySelector('[data-xbmd-profile-photos]');
+    const existingLink = existing?.matches('a') ? existing : existing?.querySelector('a');
+    if (existingLink?.getAttribute('href') === href) return;
+    existing?.remove();
     const xpath = '//*[@id="react-root"]/div/div/div[2]/main/div/div/div/div[1]/div/div[3]/div/div/div[2]/nav/div/div[2]/div/div[4]';
     const target = document.evaluate(xpath, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-    const nav = document.querySelector('#react-root main nav');
-    const mediaPath = `/${username}/media`;
-    const link = [...(nav?.querySelectorAll('a[href]') || [])].find((anchor) => {
-      try { return new URL(anchor.href).pathname === mediaPath; } catch { return false; }
-    }) || (target?.matches('a[href]') ? target : target?.querySelector('a[href]'));
+    if (!target?.parentElement) return;
+    const clone = target.cloneNode(true);
+    const link = clone.matches('a') ? clone : clone.querySelector('a');
     if (!link) return;
+    clone.dataset.xbmdProfilePhotos = '1';
+    clone.removeAttribute('id');
+    clone.removeAttribute('data-testid');
+    clone.querySelectorAll('[id], [data-testid]').forEach((node) => { node.removeAttribute('id'); node.removeAttribute('data-testid'); });
     link.href = href;
-    link.dataset.xbmdProfilePhotos = '1';
+    link.removeAttribute('aria-current');
+    link.removeAttribute('aria-selected');
     link.setAttribute('aria-label', 'Photo');
     const label = link.querySelector('[dir="auto"], span');
     if (label) label.textContent = 'Photo';
     else link.textContent = 'Photo';
-    if (link.dataset.xbmdSpaHandler !== '1') {
-      link.addEventListener('click', (event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        const destination = new URL(link.href, location.origin);
-        history.pushState(history.state, '', `${destination.pathname}${destination.search}${destination.hash}`);
-        window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }));
-      }, true);
-      link.dataset.xbmdSpaHandler = '1';
-    }
+    target.parentElement.insertBefore(clone, target.nextSibling);
   }
 
   function cleanXNavigation() {
     document.getElementById('xbmd-batch-host')?.remove();
-    if (isProfileHomeRoute()) mountProfilePhotosLink();
+    if (isProfileHomeRoute()) { mountProfilePhotosLink(); mountProfileHomeScanControl(); }
+    else { document.querySelector('[data-xbmd-profile-photos]')?.remove(); document.getElementById('xbmd-profile-home-host')?.remove(); }
     if (isHistoryRoute()) mountHistoryRangeControl();
     else document.getElementById('xbmd-history-range-host')?.remove();
     if (isProfileMediaRoute()) mountProfileMediaScanControl();
@@ -941,7 +958,7 @@
       #react-root article *:has(img[src*="pbs.twimg.com/media"]),
       #react-root article *:has(video),
       #react-root article a[href*="/photo/"], #react-root article a[href*="/photo/"] * { border-radius:0 !important; }
-      #react-root input, #react-root textarea, #react-root [contenteditable="true"] { border-radius:0 !important; }
+      #react-root input, #root textarea, #react-root [contenteditable="true"] { border-radius:0 !important; }
       #react-root [aria-current="page"], #react-root [aria-selected="true"] {
         color:#22c55e !important; background-color:rgba(34,197,94,.16) !important;
       }
@@ -1002,20 +1019,25 @@
   function likePostForItem(item) {
     const id = String(item.postId || '');
     if (!/^\d+$/.test(id) || autoLikedPostIds.has(id)) return;
-    let container = item.article?.isConnected ? item.article : null;
+    const actionSelector = 'button[data-testid="like"], button[data-testid="unlike"]';
     const hasPostLink = (node) => [...(node?.querySelectorAll('a[href*="/status/"]') || [])].some((link) => {
       try { return new URL(link.href).pathname.match(/\/status\/(\d+)/)?.[1] === id; } catch { return false; }
     });
-    if (container && !hasPostLink(container)) container = null;
+    const hasAction = (node) => node?.matches?.(actionSelector) || Boolean(node?.querySelector?.(actionSelector));
+    let container = item.article?.isConnected ? item.article : null;
+    if (container && !(hasPostLink(container) && hasAction(container))) container = null;
+    const findAncestor = (start) => {
+      for (let node = start, depth = 0; node && depth < 14; node = node.parentElement, depth++) {
+        if (hasPostLink(node) && hasAction(node)) return node;
+      }
+      return null;
+    };
+    if (!container) container = findAncestor(item.element?.isConnected ? item.element : null);
     if (!container) {
       for (const link of document.querySelectorAll('a[href*="/status/"]')) {
         let matches = false;
         try { matches = new URL(link.href).pathname.match(/\/status\/(\d+)/)?.[1] === id; } catch { /* skip invalid links */ }
-        if (!matches) continue;
-        for (let node = link.parentElement, depth = 0; node && depth < 12; node = node.parentElement, depth++) {
-          if (node.querySelector('button[data-testid="like"], button[data-testid="unlike"]')) { container = node; break; }
-        }
-        if (container) break;
+        if (matches) { container = findAncestor(link); if (container) break; }
       }
     }
     if (!container) return;
@@ -1026,7 +1048,7 @@
     autoLikedPostIds.add(id);
   }
 
-  function isProfileHomeRoute() { return /^\/(?!i\/)[^/]+(?:\/with_replies|\/media)?\/?$/.test(location.pathname); }
+  function isProfileHomeRoute() { return /^\/(?!i\/)[^/]+\/?$/.test(location.pathname); }
   function isPhotoViewerRoute() { return /^\/(?!i\/)[^/]+\/status\/\d+\/photo\/\d+\/?$/.test(location.pathname); }
   function isHistoryRoute() { return /^\/i\/(?:history|bookmarks)(?:\/|$)/.test(location.pathname); }
   function isProfileMediaRoute() { return /^\/(?!i\/)[^/]+\/media\/?$/.test(location.pathname); }
@@ -1153,10 +1175,28 @@
     else container.scrollTop = position;
   }
 
-  async function scanAndDownloadAll(button, rootHandle, continueFromCurrent = false) {
+  function batchButtonLabel(mode, isHistory, continueFromCurrent) {
+    if (mode === 'idm') {
+      return continueFromCurrent ? '從目前位置匯出 .ef2（IDM）' : isHistory ? '匯出全部書籤 .ef2（IDM）' : '匯出全部媒體 .ef2（IDM）';
+    }
+    return continueFromCurrent ? '從目前位置繼續掃描' : isHistory ? '掃描並下載全部書籤' : '掃描並下載全部媒體';
+  }
+
+  function batchConfirmMessage(mode, isHistory, continueFromCurrent) {
+    if (mode === 'idm') {
+      return `將自動捲動收集${continueFromCurrent ? '目前位置之後的' : isHistory ? '全部書籤的' : '此媒體頁的'}媒體網址，並匯出 .ef2 清單供 IDM 下載（影片保留原始 MP4，不轉 GIF；已下載過的項目會略過）。開始？`;
+    }
+    if (continueFromCurrent) return '將從目前畫面中的書籤開始往下掃描並下載，已下載檔案會略過。開始？';
+    return isHistory
+      ? '將自動捲動載入所有書籤，並存入 twitter/作者ID/；已下載檔案會略過。開始？'
+      : '將自動捲動載入此媒體頁，並存入 twitter/作者ID/；檔名依序包含貼文時間、貼文 ID 與照片順序。開始？';
+  }
+
+  async function scanAndDownloadAll(button, rootHandle, continueFromCurrent = false, mode = 'browser') {
     if (button.dataset.running) return;
     await downloadedItemsReady;
     const isHistory = isHistoryRoute();
+    const defaultLabel = batchButtonLabel(mode, isHistory, continueFromCurrent);
     const originalContainer = getBatchScrollContainer();
     const originalPosition = getBatchScrollMetrics(originalContainer).position;
     const items = new Map();
@@ -1172,11 +1212,7 @@
         continueStartIndex = historyOrder.indexOf(startId);
         if (continueStartIndex < 0) throw new Error('目前位置找不到書籤貼文，請將貼文捲到畫面中再按。');
       }
-      if (!confirm(isHistory
-        ? continueFromCurrent
-          ? '將從目前畫面中的書籤開始往下掃描並下載，已下載檔案會略過。開始？'
-          : '將自動捲動載入所有書籤，並存入 twitter/作者ID/；已下載檔案會略過。開始？'
-        : '將自動捲動載入此媒體頁，並存入 twitter/作者ID/；檔名依序包含貼文時間、貼文 ID 與照片順序。開始？')) return;
+      if (!confirm(batchConfirmMessage(mode, isHistory, continueFromCurrent))) return;
       if (!continueFromCurrent) {
         setBatchScrollPosition(getBatchScrollContainer(), 0);
         await sleep(500);
@@ -1208,6 +1244,22 @@
       const skipped = allItems.length - pendingItems.length;
       setBatchScrollPosition(originalContainer, originalPosition);
       if (!pendingItems.length) { alert(`掃描到 ${allItems.length} 個媒體，全部已下載；已略過重複檔案。`); return; }
+
+      if (mode === 'idm') {
+        const { count, fileName, errors } = await exportToIdm(pendingItems, isHistory, (done, total) => {
+          button.textContent = `解析媒體網址：${done}/${total}`;
+        });
+        if (errors.length) {
+          showDownloadError(
+            new Error(`已匯出 ${count} 筆至 ${fileName}，略過 ${skipped} 個已下載項目；${errors.length} 筆無法解析網址：\n${errors.slice(0, 6).join('\n')}`),
+            { code: 'XBMD-IDM-001', title: `部分媒體無法匯出（${errors.length} 個）` }
+          );
+        } else {
+          alert(`已匯出 ${count} 筆媒體至 ${fileName}（略過 ${skipped} 個已下載項目）。\n請以 IDM 開啟該 .ef2 檔案開始下載。`);
+        }
+        return;
+      }
+
       button.textContent = `下載中：0/${pendingItems.length}`;
       let completed = 0;
       const errors = [];
@@ -1225,31 +1277,40 @@
       setBatchScrollPosition(originalContainer, originalPosition);
       delete button.dataset.running;
       button.disabled = false;
-      button.textContent = continueFromCurrent ? '從目前位置繼續掃描' : isHistory ? '掃描並下載全部書籤' : '掃描並下載全部媒體';
+      button.textContent = defaultLabel;
     }
   }
 
   function addBatchButton(root, isHistory) {
-    const add = (continueFromCurrent) => {
-      const selector = continueFromCurrent ? '[data-xbmd-continue-scan]' : '[data-xbmd-full-scan]';
-      if (root.querySelector(selector)) return;
+    const gradients = {
+      browser: 'linear-gradient(110deg,#166534,#14532d,#166534)',
+      idm: 'linear-gradient(110deg,#1d4ed8,#1e3a8a,#1d4ed8)',
+    };
+    const add = (mode, continueFromCurrent) => {
+      const key = `${mode}-${continueFromCurrent ? 'continue' : 'full'}`;
+      if (root.querySelector(`[data-xbmd-batch="${key}"]`)) return;
       const button = document.createElement('button');
       button.type = 'button';
-      if (continueFromCurrent) button.dataset.xbmdContinueScan = '1';
-      else button.dataset.xbmdFullScan = '1';
-      button.textContent = continueFromCurrent ? '從目前位置繼續掃描' : isHistory ? '掃描並下載全部書籤' : '掃描並下載全部媒體';
+      button.dataset.xbmdBatch = key;
+      button.textContent = batchButtonLabel(mode, isHistory, continueFromCurrent);
       button.setAttribute('aria-label', button.textContent);
-      Object.assign(button.style, { minWidth: '190px', padding: '12px 15px', border: '0', borderRadius: '0', background: 'linear-gradient(110deg,#166534,#14532d,#166534)', backgroundSize: '200% 200%', animation: 'xbmd-green-shift 5s ease-in-out infinite alternate', color: '#fff', font: 'bold 13px sans-serif', cursor: 'pointer', boxShadow: 'none' });
+      button.title = mode === 'idm'
+        ? '大批量極速下載：匯出 IDM 清單，不佔用瀏覽器記憶體；影片保留原始 MP4'
+        : '小批量精緻下載：由瀏覽器直接下載，短影片自動轉 GIF';
+      Object.assign(button.style, { minWidth: '190px', padding: '12px 15px', border: '0', borderRadius: '0', background: gradients[mode], backgroundSize: '200% 200%', animation: 'xbmd-green-shift 5s ease-in-out infinite alternate', color: '#fff', font: 'bold 13px sans-serif', cursor: 'pointer', boxShadow: 'none' });
       button.addEventListener('click', (event) => {
         event.preventDefault(); event.stopPropagation();
-        chooseDownloadRootFromGesture()
-          .then((rootHandle) => scanAndDownloadAll(button, rootHandle, continueFromCurrent))
-          .catch((error) => { if (error?.name !== 'AbortError') showDownloadError(new Error(`無法選擇下載資料夾：${error.message}`)); });
+        if (button.dataset.running) return;
+        const start = mode === 'idm' ? Promise.resolve(null) : chooseDownloadRootFromGesture();
+        start
+          .then((rootHandle) => scanAndDownloadAll(button, rootHandle, continueFromCurrent, mode))
+          .catch((error) => { if (error?.name !== 'AbortError') showDownloadError(new Error(`無法啟動下載流程：${error.message}`)); });
       });
       root.append(button);
     };
-    add(false);
-    if (isHistory) add(true);
+    add('browser', false);
+    add('idm', false);
+    if (isHistory) { add('browser', true); add('idm', true); }
   }
 
   function makeBatchHost(id) {
@@ -1310,6 +1371,11 @@
       root.append(button);
       addBatchButton(root, true);
     }
+  }
+  function mountProfileHomeScanControl() {
+    if (!isProfileHomeRoute() || !document.body || document.getElementById('xbmd-profile-home-host')) return;
+    const { root } = makeBatchHost('xbmd-profile-home-host');
+    addBatchButton(root, false);
   }
 
   function mountProfileMediaScanControl() {
