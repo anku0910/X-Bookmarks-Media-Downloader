@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Anku-X Bookmarks and Media Downloader
 // @namespace    local.codex.x-bookmarks-media
-// @version      3.13.6
+// @version      3.13.7
 // @description  Download images from X history/bookmarks and profile media pages.
 // @homepageURL  https://github.com/anku0910/Tampermonkey-script
 // @supportURL   https://github.com/anku0910/Tampermonkey-script/issues
@@ -936,9 +936,12 @@
   }
 
   function installCaffeineTheme() {
-    if (document.getElementById('xbmd-caffeine-theme')) return;
-    const style = document.createElement('style');
-    style.id = 'xbmd-caffeine-theme';
+    let style = document.getElementById('xbmd-caffeine-theme');
+    if (!style) {
+      style = document.createElement('style');
+      style.id = 'xbmd-caffeine-theme';
+      (document.head || document.documentElement).append(style);
+    }
     style.textContent = `
       :root, body {
         color-scheme: dark;
@@ -948,8 +951,7 @@
       }
       @keyframes xbmd-green-shift { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
       body { background-color:#000 !important; }
-      main article[data-testid="tweet"], main [data-testid="cellInnerDiv"], #react-root article[data-testid="tweet"] { border-radius:0 !important; }
-      button[data-slot="xds-button"], button, [role="button"] { border-radius:0 !important; }
+      *, *::before, *::after { border-radius:0 !important; }
       main [data-testid="tweetPhoto"], main [data-testid="videoPlayer"], main [data-testid="card.wrapper"],
       main img[src*="pbs.twimg.com/media"], main video,
       main a[href*="/status/"][href*="/photo/"], main a[href*="/status/"][href*="/photo/"] *,
@@ -970,8 +972,12 @@
       }
       .xbmd-tweet-download:hover, main a:hover { color:#22c55e; }
       a[href="/i/jf/creators/studio"], a[href="/i/grok"] { display:none !important; }
+      [id="base-ui-_R_1tb9bid68ml56_"], [id="base-ui-_R_1ub9bid68ml56_"],
+      body > div:nth-child(1) > div > div:nth-child(2) > aside > div > div:nth-child(2) > section:nth-child(1),
+      body > div:nth-child(1) > div > div:nth-child(2) > aside > div > div:nth-child(2) > section:nth-child(3) {
+        display:none !important;
+      }
     `;
-    document.head.append(style);
   }
 
   function articleMedia(article) {
