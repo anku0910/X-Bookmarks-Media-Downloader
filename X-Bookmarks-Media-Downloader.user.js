@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Anku-X Bookmarks and Media Downloader
 // @namespace    local.codex.x-bookmarks-media
-// @version      3.13.10
+// @version      4.1
 // @description  Download images from X history/bookmarks and profile media pages.
 // @homepageURL  https://github.com/anku0910/Tampermonkey-script
 // @supportURL   https://github.com/anku0910/Tampermonkey-script/issues
@@ -402,6 +402,37 @@
     return new Blob([new Uint8Array(bytes)], { type: 'image/gif' });
   }
 
+  function quantizeRgb332(rgba, width, height) {
+    const indexed = new Uint8Array(width * height);
+    let current = new Float32Array((width + 2) * 3);
+    let next = new Float32Array((width + 2) * 3);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const pixel = (y * width + x) * 4;
+        const errorIndex = (x + 1) * 3;
+        let red = 0, green = 0, blue = 0;
+        for (let channel = 0; channel < 3; channel++) {
+          const maxLevel = channel === 2 ? 3 : 7;
+          const adjusted = Math.max(0, Math.min(255, rgba[pixel + channel] + current[errorIndex + channel]));
+          const level = Math.round(adjusted * maxLevel / 255);
+          const quantized = Math.round(level * 255 / maxLevel);
+          const error = adjusted - quantized;
+          if (channel === 0) red = level;
+          else if (channel === 1) green = level;
+          else blue = level;
+          current[errorIndex + 3 + channel] += error * 7 / 16;
+          next[errorIndex - 3 + channel] += error * 3 / 16;
+          next[errorIndex + channel] += error * 5 / 16;
+          next[errorIndex + 3 + channel] += error / 16;
+        }
+        indexed[y * width + x] = (red << 5) | (green << 2) | blue;
+      }
+      [current, next] = [next, current];
+      next.fill(0);
+    }
+    return indexed;
+  }
+
   async function videoBlobToGif(blob, duration, onProgress = null) {
     const objectUrl = URL.createObjectURL(blob);
     const video = document.createElement('video');
@@ -424,12 +455,12 @@
       }
       const seconds = Math.min(10, Number(duration) || video.duration);
       if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 10.05) throw new Error('影片長度超過 10 秒，保留為 MP4');
-      const scale = Math.min(1, 360 / video.videoWidth);
+      const scale = Math.min(1, 480 / Math.max(video.videoWidth, video.videoHeight));
       const width = Math.max(1, Math.round(video.videoWidth * scale));
       const height = Math.max(1, Math.round(video.videoHeight * scale));
       const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      const fps = 6, frameCount = Math.min(60, Math.max(1, Math.floor(seconds * fps)));
+      const fps = 8, frameCount = Math.min(80, Math.max(1, Math.floor(seconds * fps)));
       const frames = [];
       for (let i = 0; i < frameCount; i++) {
         const at = Math.min(Math.max(0, seconds - 0.02), i / fps);
@@ -447,9 +478,7 @@
         });
         ctx.drawImage(video, 0, 0, width, height);
         const rgba = ctx.getImageData(0, 0, width, height).data;
-        const indexed = new Uint8Array(width * height);
-        for (let p = 0, j = 0; p < rgba.length; p += 4, j++) indexed[j] = ((rgba[p] >> 5) << 5) | ((rgba[p + 1] >> 5) << 2) | (rgba[p + 2] >> 6);
-        frames.push(indexed);
+        frames.push(quantizeRgb332(rgba, width, height));
         onProgress?.((i + 1) / frameCount);
       }
       return encodeGif(frames, width, height, 1000 / fps);
@@ -697,13 +726,10 @@
     const username = location.pathname.split('/').filter(Boolean)[0];
     if (!username) return;
     const href = `/${username}/media?filter=photo`;
-    const xpath = '//*[@id="react-root"]/div/div/div[2]/main/div/div/div/div[1]/div/div[3]/div/div/div[2]/nav/div/div[2]/div/div[4]';
-    const target = document.evaluate(xpath, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-    const nav = document.querySelector('#react-root main nav');
     const mediaPath = `/${username}/media`;
-    const link = [...(nav?.querySelectorAll('a[href]') || [])].find((anchor) => {
-      try { return new URL(anchor.href).pathname === mediaPath; } catch { return false; }
-    }) || (target?.matches('a[href]') ? target : target?.querySelector('a[href]'));
+    const link = [...document.querySelectorAll('main nav a[href], main a[href]')].find((anchor) => {
+      try { return new URL(anchor.href).pathname.replace(/\/+$/, '') === mediaPath; } catch { return false; }
+    });
     if (!link) return;
     link.href = href;
     link.dataset.xbmdProfilePhotos = '1';
@@ -791,6 +817,48 @@
     overlay.append(panel);
     document.body.append(overlay);
     close.focus();
+  }
+
+  function confirmRedownload(itemCount) {
+    return new Promise((resolve) => {
+      const overlay = document.createElement('div');
+      overlay.id = 'xbmd-redownload-overlay';
+      Object.assign(overlay.style, { position: 'fixed', inset: '0', zIndex: '2147483647', display: 'grid', placeItems: 'center', padding: '20px', background: 'rgba(0,0,0,.68)' });
+      const panel = document.createElement('section');
+      panel.setAttribute('role', 'dialog');
+      panel.setAttribute('aria-modal', 'true');
+      Object.assign(panel.style, { width: 'min(440px, 100%)', boxSizing: 'border-box', padding: '22px', background: '#16181c', color: '#f7f9f9', border: '1px solid #536471', boxShadow: '0 12px 48px rgba(0,0,0,.5)', font: '14px/1.5 sans-serif' });
+      const heading = document.createElement('h2');
+      heading.textContent = '媒體已下載';
+      Object.assign(heading.style, { margin: '0 0 8px', fontSize: '18px' });
+      const message = document.createElement('p');
+      message.textContent = `此貼文的 ${itemCount} 張照片都已下載。再次下載會覆寫相同檔名的檔案。`;
+      Object.assign(message.style, { margin: '0 0 18px' });
+      const actions = document.createElement('div');
+      Object.assign(actions.style, { display: 'flex', justifyContent: 'flex-end', gap: '8px' });
+      const skip = document.createElement('button');
+      skip.type = 'button';
+      skip.textContent = '略過';
+      const again = document.createElement('button');
+      again.type = 'button';
+      again.textContent = '再次下載';
+      for (const button of [skip, again]) Object.assign(button.style, { border: '0', padding: '9px 14px', background: button === again ? '#22c55e' : '#30343b', color: '#fff', font: 'bold 13px sans-serif', cursor: 'pointer' });
+      const finish = (shouldRedownload) => {
+        document.removeEventListener('keydown', onKeyDown, true);
+        overlay.remove();
+        resolve(shouldRedownload);
+      };
+      const onKeyDown = (event) => { if (event.key === 'Escape') finish(false); };
+      skip.onclick = () => finish(false);
+      again.onclick = () => finish(true);
+      overlay.onclick = (event) => { if (event.target === overlay) finish(false); };
+      actions.append(skip, again);
+      panel.append(heading, message, actions);
+      overlay.append(panel);
+      document.body.append(overlay);
+      document.addEventListener('keydown', onKeyDown, true);
+      skip.focus();
+    });
   }
 
   function ensureProgressPanel() {
@@ -942,7 +1010,7 @@
       style.id = 'xbmd-caffeine-theme';
       (document.head || document.documentElement).append(style);
     }
-    style.textContent = `
+    const themeCss = `
       :root, body {
         color-scheme: dark;
         --xbmd-green: #22c55e;
@@ -976,6 +1044,7 @@
         display:none !important;
       }
     `;
+    if (style.textContent !== themeCss) style.textContent = themeCss;
   }
 
   function articleMedia(article) {
@@ -1472,12 +1541,10 @@
               console.warn('無法取得貼文照片清單，改下載目前可見的照片。', error);
             }
           }
-          const pendingItems = items.filter((entry) => !isDownloaded(entry));
+          let pendingItems = items.filter((entry) => !isDownloaded(entry));
           if (!pendingItems.length) {
-            alert(`此貼文的 ${items.length} 張照片都已下載，已略過重複檔案。`);
-            setButtonState(button, 'completed');
-            setTimeout(() => setButtonState(button, 'download'), 2500);
-            return;
+            if (!await confirmRedownload(items.length)) { setButtonState(button, 'download'); return; }
+            pendingItems = items;
           }
           for (const entry of pendingItems) await downloadWithProgress(entry, rootHandle, true);
           setButtonState(button, 'completed');
@@ -1526,7 +1593,13 @@
   restoreDownloadRoot();
   registerDownloadLocationCommand();
   refresh();
-  new MutationObserver(refresh).observe(document.documentElement, { childList: true, subtree: true });
+  let refreshTimer = null;
+  const scheduleRefresh = () => {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => { refreshTimer = null; refresh(); }, 120);
+  };
+  new MutationObserver(scheduleRefresh).observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener('popstate', scheduleRefresh);
   let framePending = false;
   const schedulePositionRefresh = () => {
     if (framePending) return;
@@ -1535,5 +1608,4 @@
   };
   document.addEventListener('scroll', schedulePositionRefresh, { passive: true, capture: true });
   window.addEventListener('resize', schedulePositionRefresh, { passive: true });
-  setInterval(refresh, 1200);
 })();
