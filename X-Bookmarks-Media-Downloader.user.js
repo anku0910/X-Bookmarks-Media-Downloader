@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Anku-X Bookmarks and Media Downloader
 // @namespace    local.codex.x-bookmarks-media
-// @version      3.13.8
+// @version      3.13.9
 // @description  Download images from X history/bookmarks and profile media pages.
 // @homepageURL  https://github.com/anku0910/Tampermonkey-script
 // @supportURL   https://github.com/anku0910/Tampermonkey-script/issues
@@ -973,8 +973,8 @@
       .xbmd-tweet-download:hover, main a:hover { color:#22c55e; }
       a[href="/i/jf/creators/studio"], a[href="/i/grok"] { display:none !important; }
       [id="base-ui-_R_1tb9bid68ml56_"], [id="base-ui-_R_1ub9bid68ml56_"],
-      body > div:nth-child(1) > div > div:nth-child(2) > aside > div > div:nth-child(2) > section:nth-child(1),
-      body > div:nth-child(1) > div > div:nth-child(2) > aside > div > div:nth-child(2) > section:nth-child(3) {
+      body > div:nth-of-type(1) > div > div:nth-of-type(2) > aside > div > div:nth-of-type(2) > section:nth-of-type(1),
+      body > div:nth-of-type(1) > div > div:nth-of-type(2) > aside > div > div:nth-of-type(2) > section:nth-of-type(3) {
         display:none !important;
       }
     `;

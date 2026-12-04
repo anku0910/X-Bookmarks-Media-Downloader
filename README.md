@@ -2,7 +2,7 @@
 
 - 檔案：[X-Bookmarks-Media-Downloader.user.js](X-Bookmarks-Media-Downloader.user.js)
 - 類型：Tampermonkey 使用者腳本
-- 版本：3.13.8
+- 版本：3.13.9
 - 支援網域：`x.com`、`twitter.com`
 
 ## 功能摘要
@@ -32,7 +32,7 @@
 
 Caffeine 主題會持續套用到 X SPA 動態更新後的頁面，包含深色配色、綠色互動色、焦點外框，錯誤視窗關閉按鈕也使用主題綠色；並以 `*, *::before, *::after` 和 `!important` 覆蓋全站圓角。樣式同時支援目前 X 的 `main`、`data-slot="xds-button"` 與 `/status/.../photo/...` 結構，並保留舊版選擇器作為 fallback；更新時直接覆寫既有主題樣式。
 
-隱藏 Creator Studio、Grok 導覽入口，以及指定的兩個 `base-ui` 元素與側欄第 1、3 個 section。Explore、Communities、Spaces、Jobs、Premium、Verified、BottomBar、Grok 抽屜和聊天抽屜仍保留。側欄 section 使用指定 XPath 對應的直接子節點位置；若 X 改動 DOM 層級，需更新選擇器。
+隱藏 Creator Studio、Grok 導覽入口，以及指定的兩個 `base-ui` 元素與側欄第 1、3 個 section。Explore、Communities、Spaces、Jobs、Premium、Verified、BottomBar、Grok 抽屜和聊天抽屜仍保留。側欄 section 選擇器使用 `nth-of-type()` 對應 XPath 的同標籤序號；若 X 改動 DOM 層級，需更新選擇器。
 
 ## 安裝
 
