@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Anku-X Bookmarks and Media Downloader
 // @namespace    local.codex.x-bookmarks-media
-// @version      3.13.3
+// @version      3.13.4
 // @description  Download images from X history/bookmarks and profile media pages.
 // @homepageURL  https://github.com/anku0910/Tampermonkey-script
 // @supportURL   https://github.com/anku0910/Tampermonkey-script/issues
@@ -732,13 +732,15 @@
     if (isProfileMediaRoute()) mountProfileMediaScanControl();
     else document.getElementById('xbmd-profile-scan-host')?.remove();
     const hide = (element) => { if (element) element.style.setProperty('display', 'none', 'important'); };
+    const hideSelector = (selector, ancestorSelector = null) => {
+      for (const element of document.querySelectorAll(selector)) hide(ancestorSelector ? element.closest(ancestorSelector) || element : element);
+    };
     hide(document.querySelector('#react-root > div > div > div.css-g5y9jx.r-1f2l425.r-13qz1uu.r-417010.r-18u37iz > main > div > div > div > div.css-g5y9jx.r-aqfbo4.r-1l8l4mf.r-1hycxz > div > div.css-g5y9jx.r-1hycxz.r-gtdqiz > div > div > div > div:nth-child(4)'));
-    hide(document.querySelector('a[aria-label="Creator Studio"][href="/i/jf/creators/studio"]'));
-    hide(document.querySelector('[data-testid="GrokDrawer"]'));
-    const bottomBar = document.querySelector('[data-testid="BottomBar"]');
-    hide(bottomBar?.parentElement?.parentElement);
-    const chatDrawer = document.querySelector('[data-testid="chat-drawer-root"]');
-    hide(chatDrawer?.parentElement?.parentElement);
+    hideSelector('a[href="/i/jf/creators/studio"], a[aria-label="Creator Studio"]');
+    hideSelector('[data-testid="GrokDrawer"], [data-testid*="Grok"]');
+    hideSelector('[data-testid="BottomBar"], [data-testid*="BottomBar"]');
+    hideSelector('[data-testid="chat-drawer-root"], [data-testid*="chat-drawer"]');
+    hideSelector('nav a[href="/explore"], nav a[href="/i/communities"], nav a[href="/i/grok"], nav a[href="/i/spaces"], nav a[href="/jobs"], nav a[href="/i/premium_sign_up"], nav a[href="/i/verified-choose"]');
 
     const xpath = '//*[@id="react-root"]/div/div/div[2]/header/div/div/div/div[1]/div[2]/nav';
     const snapshot = document.evaluate(xpath, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
@@ -749,9 +751,9 @@
       for (const index of [8, 7, 5, 4]) hide(links[index]);
     }
 
-    for (const element of document.querySelectorAll('a, button, [role="link"], [aria-label]')) {
+    for (const element of document.querySelectorAll('#react-root a, #react-root button, #react-root [role="link"], #react-root [aria-label]')) {
       const label = `${element.innerText || ''} ${element.getAttribute('aria-label') || ''}`.trim().toLowerCase();
-      if (label === 'live on x') hide(element.closest('a, button, [role="link"]') || element);
+      if (/^(live on x|x live|live)$/.test(label)) hide(element.closest('a, button, [role="link"]') || element);
     }
 
     const premiumCandidates = [...document.querySelectorAll('div, section, aside, a, button, [role="link"]')]
@@ -967,11 +969,14 @@
   }
 
   function installCaffeineTheme() {
-    if (document.getElementById('xbmd-caffeine-theme')) return;
-    const style = document.createElement('style');
-    style.id = 'xbmd-caffeine-theme';
+    let style = document.getElementById('xbmd-caffeine-theme');
+    if (!style) {
+      style = document.createElement('style');
+      style.id = 'xbmd-caffeine-theme';
+      (document.head || document.documentElement).append(style);
+    }
     style.textContent = `
-      :root {
+      :root, body, #react-root {
         color-scheme: dark;
         --xbmd-green: #22c55e;
         --xbmd-green-end: #38d35c;
@@ -979,8 +984,12 @@
       }
       @keyframes xbmd-green-shift { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
       #react-root { color-scheme:dark; }
-      #react-root article[data-testid="tweet"] { border-radius:0 !important; }
-      #react-root button, #react-root [role="button"] { border-radius:0 !important; }
+      #react-root article[data-testid="tweet"],
+      #react-root [data-testid="cellInnerDiv"],
+      #react-root [data-testid="tweetPhoto"],
+      #react-root [data-testid="videoPlayer"],
+      #react-root [data-testid="card.wrapper"] { border-radius:0 !important; }
+      #react-root button, #react-root [role="button"], #react-root [role="link"] { border-radius:0 !important; }
       #react-root article [data-testid="tweetPhoto"], #react-root article [data-testid="tweetPhoto"] *,
       #react-root article [data-testid="videoPlayer"], #react-root article [data-testid="videoPlayer"] *,
       #react-root article [data-testid="card.wrapper"], #react-root article [data-testid="card.wrapper"] *,
@@ -1002,8 +1011,10 @@
         outline:2px solid var(--xbmd-green) !important; outline-offset:2px;
       }
       .xbmd-tweet-download:hover, #react-root a:hover { color:#22c55e; }
+      #react-root [data-testid="BottomBar"],
+      #react-root [data-testid="GrokDrawer"],
+      #react-root [data-testid="chat-drawer-root"] { display:none !important; }
     `;
-    document.head.append(style);
   }
 
   function articleMedia(article) {

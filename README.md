@@ -2,7 +2,7 @@
 
 - 檔案：[X-Bookmarks-Media-Downloader.user.js](X-Bookmarks-Media-Downloader.user.js)
 - 類型：Tampermonkey 使用者腳本
-- 版本：3.13.3
+- 版本：3.13.4
 - 支援網域：`x.com`、`twitter.com`
 
 ## 功能摘要
@@ -27,6 +27,10 @@
 腳本使用 X 網頁端登入狀態下的 `TweetResultByRestId` GraphQL 呼叫取得貼文媒體。X 會隨前端版本變更 query ID，因此腳本啟動時會掃描目前頁面已載入的 X JavaScript 資源，尋找最新的 `TweetResultByRestId` query ID；找不到時依序使用內建 fallback。媒體解析同時支援 `media_url_https`、`media_url`、`video_info.variants` 與直接掛在媒體節點上的 `variants`。
 
 這個呼叫屬於 X 網頁端內部介面，X 仍可能在未通知的情況下更改。診斷視窗中的 `XBMD-API-001` 或 HTTP 400/404 通常表示 query ID 或登入狀態需要更新；重新載入 X 頁面會讓腳本重新掃描前端資源。
+
+## Caffeine 介面
+
+Caffeine 主題會持續套用到 X SPA 動態更新後的頁面，包含深色配色、綠色互動色、方角貼文卡片與媒體、方角按鈕、焦點外框，以及隱藏 Grok、Live、Creator Studio、聊天抽屜、底部列和指定導覽項目。隱藏邏輯優先使用目前 X 的 `data-testid`、`href` 和 ARIA 標籤，舊版階層選擇器仍保留作為 fallback。
 
 ## 安裝
 
