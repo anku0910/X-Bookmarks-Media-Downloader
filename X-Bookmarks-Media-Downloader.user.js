@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Anku-X Bookmarks and Media Downloader
 // @namespace    local.codex.x-bookmarks-media
-// @version      3.13.4
+// @version      3.13.5
 // @description  Download images from X history/bookmarks and profile media pages.
 // @homepageURL  https://github.com/anku0910/Tampermonkey-script
 // @supportURL   https://github.com/anku0910/Tampermonkey-script/issues
@@ -731,39 +731,6 @@
     else document.getElementById('xbmd-history-range-host')?.remove();
     if (isProfileMediaRoute()) mountProfileMediaScanControl();
     else document.getElementById('xbmd-profile-scan-host')?.remove();
-    const hide = (element) => { if (element) element.style.setProperty('display', 'none', 'important'); };
-    const hideSelector = (selector, ancestorSelector = null) => {
-      for (const element of document.querySelectorAll(selector)) hide(ancestorSelector ? element.closest(ancestorSelector) || element : element);
-    };
-    hide(document.querySelector('#react-root > div > div > div.css-g5y9jx.r-1f2l425.r-13qz1uu.r-417010.r-18u37iz > main > div > div > div > div.css-g5y9jx.r-aqfbo4.r-1l8l4mf.r-1hycxz > div > div.css-g5y9jx.r-1hycxz.r-gtdqiz > div > div > div > div:nth-child(4)'));
-    hideSelector('a[href="/i/jf/creators/studio"], a[aria-label="Creator Studio"]');
-    hideSelector('[data-testid="GrokDrawer"], [data-testid*="Grok"]');
-    hideSelector('[data-testid="BottomBar"], [data-testid*="BottomBar"]');
-    hideSelector('[data-testid="chat-drawer-root"], [data-testid*="chat-drawer"]');
-    hideSelector('nav a[href="/explore"], nav a[href="/i/communities"], nav a[href="/i/grok"], nav a[href="/i/spaces"], nav a[href="/jobs"], nav a[href="/i/premium_sign_up"], nav a[href="/i/verified-choose"]');
-
-    const xpath = '//*[@id="react-root"]/div/div/div[2]/header/div/div/div/div[1]/div[2]/nav';
-    const snapshot = document.evaluate(xpath, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
-    for (let n = 0; n < snapshot.snapshotLength; n++) {
-      const nav = snapshot.snapshotItem(n);
-      const links = [...nav.children].filter((child) => child.matches('a'));
-      if (links.length < 9) continue;
-      for (const index of [8, 7, 5, 4]) hide(links[index]);
-    }
-
-    for (const element of document.querySelectorAll('#react-root a, #react-root button, #react-root [role="link"], #react-root [aria-label]')) {
-      const label = `${element.innerText || ''} ${element.getAttribute('aria-label') || ''}`.trim().toLowerCase();
-      if (/^(live on x|x live|live)$/.test(label)) hide(element.closest('a, button, [role="link"]') || element);
-    }
-
-    const premiumCandidates = [...document.querySelectorAll('div, section, aside, a, button, [role="link"]')]
-      .filter((element) => {
-        const text = (element.innerText || '').replace(/\s+/g, ' ').trim().toLowerCase();
-        return text.includes('subscribe to premium') && text.includes('get rid of ads') &&
-          text.includes('see your analytics') && text.includes('boost your replies');
-      })
-      .sort((a, b) => (a.innerText || '').length - (b.innerText || '').length);
-    if (premiumCandidates.length) hide(premiumCandidates[0]);
   }
 
   function stateSvg() {
@@ -969,14 +936,11 @@
   }
 
   function installCaffeineTheme() {
-    let style = document.getElementById('xbmd-caffeine-theme');
-    if (!style) {
-      style = document.createElement('style');
-      style.id = 'xbmd-caffeine-theme';
-      (document.head || document.documentElement).append(style);
-    }
+    if (document.getElementById('xbmd-caffeine-theme')) return;
+    const style = document.createElement('style');
+    style.id = 'xbmd-caffeine-theme';
     style.textContent = `
-      :root, body, #react-root {
+      :root {
         color-scheme: dark;
         --xbmd-green: #22c55e;
         --xbmd-green-end: #38d35c;
@@ -984,19 +948,12 @@
       }
       @keyframes xbmd-green-shift { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
       #react-root { color-scheme:dark; }
-      #react-root article[data-testid="tweet"],
-      #react-root [data-testid="cellInnerDiv"],
-      #react-root [data-testid="tweetPhoto"],
-      #react-root [data-testid="videoPlayer"],
-      #react-root [data-testid="card.wrapper"] { border-radius:0 !important; }
-      #react-root button, #react-root [role="button"], #react-root [role="link"] { border-radius:0 !important; }
+      #react-root article[data-testid="tweet"] { border-radius:0 !important; }
+      #react-root button, #react-root [role="button"] { border-radius:0 !important; }
       #react-root article [data-testid="tweetPhoto"], #react-root article [data-testid="tweetPhoto"] *,
       #react-root article [data-testid="videoPlayer"], #react-root article [data-testid="videoPlayer"] *,
       #react-root article [data-testid="card.wrapper"], #react-root article [data-testid="card.wrapper"] *,
       #react-root article img[src*="pbs.twimg.com/media"], #react-root article video,
-      #react-root article *:has(> img[src*="pbs.twimg.com/media"]),
-      #react-root article *:has(img[src*="pbs.twimg.com/media"]),
-      #react-root article *:has(video),
       #react-root article a[href*="/photo/"], #react-root article a[href*="/photo/"] * { border-radius:0 !important; }
       #react-root input, #react-root textarea, #react-root [contenteditable="true"] { border-radius:0 !important; }
       #react-root [aria-current="page"], #react-root [aria-selected="true"] {
@@ -1011,10 +968,8 @@
         outline:2px solid var(--xbmd-green) !important; outline-offset:2px;
       }
       .xbmd-tweet-download:hover, #react-root a:hover { color:#22c55e; }
-      #react-root [data-testid="BottomBar"],
-      #react-root [data-testid="GrokDrawer"],
-      #react-root [data-testid="chat-drawer-root"] { display:none !important; }
     `;
+    document.head.append(style);
   }
 
   function articleMedia(article) {
