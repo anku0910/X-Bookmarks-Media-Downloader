@@ -2,7 +2,7 @@
 
 - 檔案：[X-Bookmarks-Media-Downloader.user.js](X-Bookmarks-Media-Downloader.user.js)
 - 類型：Tampermonkey 使用者腳本
-- 版本：3.13.5
+- 版本：3.13.6
 - 支援網域：`x.com`、`twitter.com`
 
 ## 功能摘要
@@ -30,7 +30,9 @@
 
 ## Caffeine 介面
 
-Caffeine 主題會持續套用到 X SPA 動態更新後的頁面，包含深色配色、綠色互動色、方角貼文卡片與媒體、方角按鈕及焦點外框。為避免干擾 X 頁面載入，腳本目前不再隱藏 X 自身的導覽列、抽屜或底部列。
+Caffeine 主題會持續套用到 X SPA 動態更新後的頁面，包含深色配色、綠色互動色、方角貼文卡片與媒體、方角按鈕及焦點外框。樣式同時支援目前 X 的 `main`、`data-slot="xds-button"` 與 `/status/.../photo/...` 結構，並保留舊版選擇器作為 fallback。
+
+隱藏項目只包含 Creator Studio 與 Grok 導覽入口。先前按導覽列索引隱藏的 Explore、Communities、Spaces、Jobs、Premium、Verified，以及 BottomBar、Grok 抽屜和聊天抽屜都會保留：它們是主要導覽或互動介面，不適合用易變的階層／索引選擇器整組隱藏。頁面內的 Live 與 Premium 推廣也保留，避免掃描文字後隱藏範圍過大。
 
 ## 安裝
 

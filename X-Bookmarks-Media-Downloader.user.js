@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Anku-X Bookmarks and Media Downloader
 // @namespace    local.codex.x-bookmarks-media
-// @version      3.13.5
+// @version      3.13.6
 // @description  Download images from X history/bookmarks and profile media pages.
 // @homepageURL  https://github.com/anku0910/Tampermonkey-script
 // @supportURL   https://github.com/anku0910/Tampermonkey-script/issues
@@ -940,34 +940,36 @@
     const style = document.createElement('style');
     style.id = 'xbmd-caffeine-theme';
     style.textContent = `
-      :root {
+      :root, body {
         color-scheme: dark;
         --xbmd-green: #22c55e;
         --xbmd-green-end: #38d35c;
         --xbmd-green-gradient: linear-gradient(110deg, #22c55e, #38d35c, #22c55e);
       }
       @keyframes xbmd-green-shift { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
-      #react-root { color-scheme:dark; }
-      #react-root article[data-testid="tweet"] { border-radius:0 !important; }
-      #react-root button, #react-root [role="button"] { border-radius:0 !important; }
-      #react-root article [data-testid="tweetPhoto"], #react-root article [data-testid="tweetPhoto"] *,
-      #react-root article [data-testid="videoPlayer"], #react-root article [data-testid="videoPlayer"] *,
-      #react-root article [data-testid="card.wrapper"], #react-root article [data-testid="card.wrapper"] *,
-      #react-root article img[src*="pbs.twimg.com/media"], #react-root article video,
-      #react-root article a[href*="/photo/"], #react-root article a[href*="/photo/"] * { border-radius:0 !important; }
-      #react-root input, #react-root textarea, #react-root [contenteditable="true"] { border-radius:0 !important; }
-      #react-root [aria-current="page"], #react-root [aria-selected="true"] {
+      body { background-color:#000 !important; }
+      main article[data-testid="tweet"], main [data-testid="cellInnerDiv"], #react-root article[data-testid="tweet"] { border-radius:0 !important; }
+      button[data-slot="xds-button"], button, [role="button"] { border-radius:0 !important; }
+      main [data-testid="tweetPhoto"], main [data-testid="videoPlayer"], main [data-testid="card.wrapper"],
+      main img[src*="pbs.twimg.com/media"], main video,
+      main a[href*="/status/"][href*="/photo/"], main a[href*="/status/"][href*="/photo/"] *,
+      #react-root article [data-testid="tweetPhoto"], #react-root article [data-testid="videoPlayer"],
+      #react-root article [data-testid="card.wrapper"], #react-root article img[src*="pbs.twimg.com/media"],
+      #react-root article video, #react-root article a[href*="/photo/"] { border-radius:0 !important; }
+      input, textarea, [contenteditable="true"] { border-radius:0 !important; }
+      [aria-current="page"], [aria-selected="true"] {
         color:#22c55e !important; background-color:rgba(34,197,94,.16) !important;
       }
-      #react-root button[data-testid="tweetButton"], #react-root button[data-testid="tweetButtonInline"] {
+      button[data-testid="tweetButton"], button[data-testid="tweetButtonInline"] {
         color:#f4fff6 !important; background-image:var(--xbmd-green-gradient) !important;
         background-size:200% 200% !important; animation:xbmd-green-shift 5s ease-in-out infinite alternate;
         border:0 !important; border-radius:0 !important;
       }
-      #react-root a:focus-visible, #react-root button:focus-visible, #react-root [role="button"]:focus-visible {
+      a:focus-visible, button:focus-visible, [role="button"]:focus-visible {
         outline:2px solid var(--xbmd-green) !important; outline-offset:2px;
       }
-      .xbmd-tweet-download:hover, #react-root a:hover { color:#22c55e; }
+      .xbmd-tweet-download:hover, main a:hover { color:#22c55e; }
+      a[href="/i/jf/creators/studio"], a[href="/i/grok"] { display:none !important; }
     `;
     document.head.append(style);
   }
