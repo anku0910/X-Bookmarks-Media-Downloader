@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Anku-X Bookmarks and Media Downloader
 // @namespace    local.codex.x-bookmarks-media
-// @version      3.13.7
+// @version      3.13.8
 // @description  Download images from X history/bookmarks and profile media pages.
 // @homepageURL  https://github.com/anku0910/Tampermonkey-script
 // @supportURL   https://github.com/anku0910/Tampermonkey-script/issues
@@ -784,7 +784,7 @@
     const close = document.createElement('button');
     close.type = 'button';
     close.textContent = '關閉';
-    Object.assign(close.style, { display: 'block', marginLeft: 'auto', padding: '8px 18px', border: '0', background: '#1d9bf0', color: '#fff', font: 'bold 13px sans-serif', cursor: 'pointer' });
+    Object.assign(close.style, { display: 'block', marginLeft: 'auto', padding: '8px 18px', border: '0', background: '#22c55e', color: '#fff', font: 'bold 13px sans-serif', cursor: 'pointer' });
     close.onclick = () => overlay.remove();
     overlay.onclick = (event) => { if (event.target === overlay) overlay.remove(); };
     panel.append(heading, code, details, close);
