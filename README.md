@@ -2,13 +2,13 @@
 
 - 檔案：[X-Bookmarks-Media-Downloader.user.js](X-Bookmarks-Media-Downloader.user.js)
 - 類型：Tampermonkey 使用者腳本
-- 版本：3.13.2
+- 版本：3.13.3
 - 支援網域：`x.com`、`twitter.com`
 
 ## 功能摘要
 
 - 下載 X 書籤、個人媒體頁及指定歷史貼文範圍的圖片與影片。
-- 批次檔案使用 `twitter\作者ID\` 目錄結構。
+- 批次檔案使用 `E:\dw\twitter\作者ID\` 目錄結構。
 - 批次檔名使用日期、媒體類型、順序與貼文 hashtag；多個 hashtag 以底線連接，不含時分秒或貼文 ID。
 - 進度提示位於右下角，透明且可穿透點擊。
 - 影片轉 GIF 會等待每個目標畫格 seek 完成後再擷取，避免重複第一個畫格。
@@ -21,6 +21,12 @@
 - 可從 Tampermonkey 腳本選單的「設定下載位置」選取並記住下載根資料夾。
 - 個人檔案的 Posts、Replies 導覽列將 `Media` 改名為 `Photo`，前往 `/<username>/media?filter=photo` 並透過站內 SPA 歷史導覽切換，不重新載入頁面。
 - 個人媒體頁或照片檢視器中的圖片下載按鈕會讀取貼文媒體資料，下載該貼文全部照片；若清單讀取失敗，會下載目前可見照片。單張照片可直接下載。
+
+## X API 相容性
+
+腳本使用 X 網頁端登入狀態下的 `TweetResultByRestId` GraphQL 呼叫取得貼文媒體。X 會隨前端版本變更 query ID，因此腳本啟動時會掃描目前頁面已載入的 X JavaScript 資源，尋找最新的 `TweetResultByRestId` query ID；找不到時依序使用內建 fallback。媒體解析同時支援 `media_url_https`、`media_url`、`video_info.variants` 與直接掛在媒體節點上的 `variants`。
+
+這個呼叫屬於 X 網頁端內部介面，X 仍可能在未通知的情況下更改。診斷視窗中的 `XBMD-API-001` 或 HTTP 400/404 通常表示 query ID 或登入狀態需要更新；重新載入 X 頁面會讓腳本重新掃描前端資源。
 
 ## 安裝
 
@@ -41,7 +47,7 @@
 
 在瀏覽器工具列開啟 Tampermonkey，選擇此腳本的「設定下載位置」，再按頁面對話框中的「選擇下載位置」並挑選根資料夾。瀏覽器要求由頁面按鈕操作系統資料夾選擇器，因此需要這兩步。選取結果會保存並在後續下載中沿用。
 
-批次檔案會放在所選根資料夾下的 `twitter/作者ID/`。例如選擇 `E:\dw` 後，作者 `example` 的批次檔案會存入 `\twitter\example\`。
+批次檔案會放在所選根資料夾下的 `twitter/作者ID/`。例如選擇 `E:\dw` 後，作者 `example` 的批次檔案會存入 `E:\dw\twitter\example\`。
 
 ## 錯誤代碼
 
@@ -58,7 +64,7 @@
 
 ## 備註
 
-- 首次設定下載位置時需選取根資料夾並授權。
+- 首次設定下載位置時需選取根資料夾並授權；可選 `E:\dw` 或其他資料夾。
 - 自動更新使用 GitHub `main` 分支的 raw 腳本；發布新版本時需更新 userscript 標頭的 `@version`。
 - 下載紀錄保存在目前網站來源的瀏覽器 IndexedDB；3.10.0 起由此腳本成功下載的媒體會被記錄，既有檔案不會自動加入紀錄。
 - 腳本不保存或快取 X 的 Posts、Replies、Photo 頁面內容。
